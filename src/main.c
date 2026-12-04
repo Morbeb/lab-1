@@ -15,6 +15,8 @@
 #define BASE_FLOOR_REWARD 15
 #define FLOOR_STAMINA_COST 5
 #define ACTION_STAMINA_COST 2
+#define RESOURCE_EXP 5
+#define MONSTER_EXP 10
 
 void print_menu(const Player *player) {
     printf("\n========================================\n");
@@ -177,11 +179,14 @@ void handle_search_item(const int inventory[], int size, const char item_names[M
     char search_name[MAX_NAME_LEN];
     printf("Введите название предмета для поиска: ");
     clear_input_buffer();
-    if (fgets(search_name, MAX_NAME_LEN, stdin) != NULL) {
-        size_t len = strlen(search_name);
-        if (len > 0 && search_name[len - 1] == '\n') {
-            search_name[len - 1] = '\0';
-        }
+    if (fgets(search_name, MAX_NAME_LEN, stdin) == NULL) {
+        return;
+    }
+    size_t len = strlen(search_name);
+    if (len > 0 && search_name[len - 1] == '\n') {
+        search_name[len - 1] = '\0';
+    } else {
+        clear_input_buffer();
     }
 
     if (strlen(search_name) == 0) {
@@ -327,6 +332,47 @@ static int check_adventure_player(Adventure *adventure) {
     return 0;
 }
 
+static int interact_with_entity(Adventure *adventure, Entity *entity) {
+    Player *player = adventure->player;
+    player->stamina -= ACTION_STAMINA_COST;
+    int exp = 0;
+    if (entity->type == ENT_HEAL) {
+        if (player->stamina <= 0) {
+            snprintf(adventure->event, sizeof(adventure->event), "Не хватило сил подобрать аптечку.");
+            return check_adventure_player(adventure);
+        }
+        adventure->x = entity->x;
+        adventure->y = entity->y;
+        collect_heal(adventure->map, entity, player, adventure->event);
+    } else if (entity->type == ENT_MONSTER) {
+        int defeated = fight_monster(adventure->map, entity, player, adventure->item_names, adventure->event);
+        adventure->monsters += defeated;
+        exp = defeated * MONSTER_EXP;
+    } else {
+        int gathered = gather_resource(adventure->map, entity, player, adventure->item_names, adventure->event);
+        adventure->resources += gathered;
+        exp = gathered * RESOURCE_EXP;
+    }
+
+    int can_continue = check_adventure_player(adventure);
+    if (exp > 0) {
+        int level_up = add_player_exp(player, exp);
+        char progress[MAX_LINE_LEN];
+        if (level_up) {
+            snprintf(progress, sizeof(progress), " +%d опыта. Уровень %d! Силы восстановлены.", exp, player->level);
+        } else {
+            snprintf(progress, sizeof(progress), " +%d опыта.", exp);
+        }
+        if (can_continue) {
+            size_t length = strlen(adventure->event);
+            snprintf(adventure->event + length, sizeof(adventure->event) - length, "%s", progress);
+        } else {
+            printf("%s\n", progress);
+        }
+    }
+    return can_continue;
+}
+
 static int update_adventure(Adventure *adventure, int command) {
     Map *map = adventure->map;
     Player *player = adventure->player;
@@ -369,21 +415,7 @@ static int update_adventure(Adventure *adventure, int command) {
     char cell = map->grid[y][x];
     Entity *entity = find_entity(map, x, y);
     if (entity != NULL) {
-        player->stamina -= ACTION_STAMINA_COST;
-        if (entity->type == ENT_HEAL) {
-            if (player->stamina <= 0) {
-                snprintf(adventure->event, sizeof(adventure->event), "Не хватило сил подобрать аптечку.");
-                return check_adventure_player(adventure);
-            }
-            adventure->x = x;
-            adventure->y = y;
-            collect_heal(map, entity, player, adventure->event);
-        } else if (entity->type == ENT_MONSTER) {
-            adventure->monsters += fight_monster(map, entity, player, adventure->item_names, adventure->event);
-        } else {
-            adventure->resources += gather_resource(map, entity, player, adventure->item_names, adventure->event);
-        }
-        return check_adventure_player(adventure);
+        return interact_with_entity(adventure, entity);
     }
 
     int stamina_cost = player->profession == PROF_SCOUT && rand() % 2 == 0 ? 0 : 1;
@@ -434,6 +466,7 @@ static void render_adventure(const Adventure *adventure) {
     printf("\n HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina,
            player->gold, adventure->map->current_floor, *adventure->hour);
+    printf("Уровень: %d | Опыт: %d/%d\n", player->level, player->exp, get_level_exp(player));
     printf("Последнее событие: %s\n", adventure->event);
 }
 

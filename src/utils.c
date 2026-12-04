@@ -59,7 +59,11 @@ void handle_time_menu(int *day, int *hour) {
         printf("Выберите действие: ");
 
         int choice;
-        if (scanf("%d", &choice) != 1) {
+        int read_result = scanf("%d", &choice);
+        if (read_result == EOF) {
+            return;
+        }
+        if (read_result != 1) {
             clear_input_buffer();
             printf("\nОшибка: введите число!\n");
             continue;
@@ -231,6 +235,9 @@ int decompress_rle_line(const char *compressed, char *decompressed, int max_len)
         while (compressed[in_idx] >= '0' && compressed[in_idx] <= '9') {
             has_digits = 1;
             count = count * 10 + (compressed[in_idx] - '0');
+            if (count >= max_len) {
+                return -2;
+            }
             in_idx++;
         }
 

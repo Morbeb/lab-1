@@ -17,6 +17,8 @@ typedef struct Player {
     int max_hp;
     int attack;
     int defense;
+    int exp;
+    int level;
     int stamina;
     int max_stamina;
     int gold;
@@ -27,6 +29,8 @@ typedef struct Player {
 
 Player* create_player(const char *name, Profession prof);
 void free_player(Player **player_ptr);
+int get_level_exp(const Player *player);
+int add_player_exp(Player *player, int exp);
 const char* get_profession_name(Profession prof);
 const char* get_profession_desc(Profession prof);
 void print_player_card(const Player *player, int current_day, int current_hour, const char item_names[MAX_ITEMS][MAX_NAME_LEN]);

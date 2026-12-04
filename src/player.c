@@ -5,6 +5,10 @@
 
 #define BASE_ATTACK 5
 #define BASE_DEFENSE 2
+#define EXP_PER_LEVEL 20
+#define LEVEL_ATTACK_BONUS 1
+#define LEVEL_DEFENSE_BONUS 1
+#define LEVEL_HP_BONUS 10
 
 const char* get_profession_name(Profession prof) {
     switch (prof) {
@@ -48,6 +52,8 @@ Player* create_player(const char *name, Profession prof) {
     player->profession = prof;
     player->attack = BASE_ATTACK;
     player->defense = BASE_DEFENSE;
+    player->exp = 0;
+    player->level = 1;
 
     switch (prof) {
         case PROF_FARMER:
@@ -106,6 +112,25 @@ void free_player(Player **player_ptr) {
     }
 }
 
+int get_level_exp(const Player *player) {
+    return player->level * EXP_PER_LEVEL;
+}
+
+int add_player_exp(Player *player, int exp) {
+    int old_level = player->level;
+    player->exp += exp;
+    while (player->exp >= get_level_exp(player)) {
+        player->exp -= get_level_exp(player);
+        player->level++;
+        player->attack += LEVEL_ATTACK_BONUS;
+        player->defense += LEVEL_DEFENSE_BONUS;
+        player->max_hp += LEVEL_HP_BONUS;
+        player->hp = player->max_hp;
+        player->stamina = player->max_stamina;
+    }
+    return player->level > old_level;
+}
+
 void print_player_card(const Player *player, int current_day, int current_hour, const char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
     if (player == NULL) {
         printf("\n----------------------------------------\n");
@@ -124,6 +149,7 @@ void print_player_card(const Player *player, int current_day, int current_hour, 
     printf("Энергия:     %d / %d\n", player->stamina, player->max_stamina);
     printf("Атака:       %d\n", player->attack);
     printf("Защита:      %d\n", player->defense);
+    printf("Уровень:     %d (опыт: %d / %d)\n", player->level, player->exp, get_level_exp(player));
     printf("Золото:      %d монет\n", player->gold);
     printf("Мировое время: День %d, %02d:00\n", current_day, current_hour);
     printf("----------------------------------------\n");
@@ -158,11 +184,14 @@ Player* handle_create_or_recreate_player(Player *current_player) {
 
     char name_buf[MAX_NAME_LEN];
     printf("\nВведите имя персонажа: ");
-    if (fgets(name_buf, sizeof(name_buf), stdin) != NULL) {
-        size_t len = strlen(name_buf);
-        if (len > 0 && name_buf[len - 1] == '\n') {
-            name_buf[len - 1] = '\0';
-        }
+    if (fgets(name_buf, sizeof(name_buf), stdin) == NULL) {
+        return NULL;
+    }
+    size_t len = strlen(name_buf);
+    if (len > 0 && name_buf[len - 1] == '\n') {
+        name_buf[len - 1] = '\0';
+    } else {
+        clear_input_buffer();
     }
     if (strlen(name_buf) == 0) {
         strcpy(name_buf, "Герой");
@@ -176,7 +205,11 @@ Player* handle_create_or_recreate_player(Player *current_player) {
         printf("[3] Шахтёр    - Закалённый горняк       (HP: 130, Стамина: 45, Золото: 30)\n");
         printf("[4] Разведчик - Ловкий следопыт         (HP: 90,  Стамина: 70, Золото: 10, 50%% бесплатный шаг)\n");
         printf("Ваш выбор (1-4): ");
-        if (scanf("%d", &prof_choice) != 1) {
+        int read_result = scanf("%d", &prof_choice);
+        if (read_result == EOF) {
+            return NULL;
+        }
+        if (read_result != 1) {
             printf("Ошибка ввода! Введите число от 1 до 4.\n");
             clear_input_buffer();
             prof_choice = 0;

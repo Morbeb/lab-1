@@ -21,4 +21,8 @@ typedef struct Entity {
     int is_alive;
 } Entity;
 
+struct Map;
+int generate_entities(struct Map *map);
+void free_entities(struct Map *map);
+
 #endif // ENTITY_H

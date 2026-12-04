@@ -16,6 +16,8 @@ Map* create_map(int width, int height, int floor) {
 
     map->width = width;
     map->height = height;
+    map->entities = NULL;
+    map->entity_count = 0;
     map->current_floor = floor;
     map->start_x = 0;
     map->start_y = 0;
@@ -48,6 +50,7 @@ Map* create_map(int width, int height, int floor) {
 void free_map(Map **map_ptr) {
     if (map_ptr != NULL && *map_ptr != NULL) {
         Map *map = *map_ptr;
+        free_entities(map);
         if (map->grid != NULL) {
             for (int i = 0; i < map->height; i++) {
                 if (map->grid[i] != NULL) {
@@ -62,9 +65,9 @@ void free_map(Map **map_ptr) {
     }
 }
 
-void generate_tower_floor(Map *map) {
+int generate_tower_floor(Map *map) {
     if (map == NULL || map->grid == NULL) {
-        return;
+        return 0;
     }
 
     int h = map->height;
@@ -75,14 +78,7 @@ void generate_tower_floor(Map *map) {
             if (i == 0 || i == h - 1 || j == 0 || j == w - 1) {
                 map->grid[i][j] = '#';
             } else {
-                int r = rand() % 100;
-                if (r < OBSTACLE_CHANCE / 2) {
-                    map->grid[i][j] = 'T';
-                } else if (r < OBSTACLE_CHANCE) {
-                    map->grid[i][j] = 'R';
-                } else {
-                    map->grid[i][j] = '.';
-                }
+                map->grid[i][j] = '.';
             }
         }
     }
@@ -119,6 +115,7 @@ void generate_tower_floor(Map *map) {
             map->grid[ry][rx] = '^';
         }
     }
+    return generate_entities(map);
 }
 
 void print_map(const Map *map, int player_x, int player_y) {
@@ -144,7 +141,8 @@ void print_map(const Map *map, int player_x, int player_y) {
     printf("----------------------------------------\n");
     printf("Обозначения:\n");
     printf("  @ - Герой             # - Стена башни\n");
-    printf("  . - Пол               T, R - Препятствия\n");
+    printf("  . - Пол               T, R - Дерево и камень\n");
+    printf("  + - Аптечка           M - Монстр\n");
     printf("  D - Лестница вниз     U - Лестница вверх\n");
     printf("  ^ - Руна телепортации (ловушка)\n");
     printf("----------------------------------------\n");

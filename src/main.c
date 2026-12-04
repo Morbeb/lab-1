@@ -242,7 +242,11 @@ void handle_adventure(Player *player, int *current_day, int *current_hour) {
         return;
     }
 
-    generate_tower_floor(map);
+    if (!generate_tower_floor(map)) {
+        printf("Ошибка выделения памяти для сущностей этажа!\n");
+        free_map(&map);
+        return;
+    }
     int player_x = map->start_x;
     int player_y = map->start_y;
     int in_tower = 1;
@@ -318,9 +322,9 @@ void handle_adventure(Player *player, int *current_day, int *current_hour) {
             printf("Там каменная стена! Прохода нет.\n");
             printf("----------------------------------------\n");
             continue;
-        } else if (cell == 'T' || cell == 'R') {
+        } else if (cell == 'T' || cell == 'R' || cell == '+' || cell == 'M') {
             printf("\n----------------------------------------\n");
-            printf("Путь преграждает препятствие (%s)!\n", cell == 'T' ? "обломок балки" : "груда камней");
+            printf("Путь преграждает объект (%c)!\n", cell);
             printf("----------------------------------------\n");
             continue;
         }
@@ -410,7 +414,11 @@ void handle_adventure(Player *player, int *current_day, int *current_hour) {
                 return;
             }
 
-            generate_tower_floor(map);
+            if (!generate_tower_floor(map)) {
+                printf("Ошибка выделения памяти для сущностей этажа!\n");
+                free_map(&map);
+                return;
+            }
             player_x = map->start_x;
             player_y = map->start_y;
         } else if (player_x == map->start_x && player_y == map->start_y) {

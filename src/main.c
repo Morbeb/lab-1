@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
@@ -10,6 +11,7 @@
 #include "map.h"
 
 #define BASE_FLOOR_REWARD 15
+#define FLOOR_STAMINA_COST 5
 
 void print_menu(const Player *player) {
     printf("\n========================================\n");
@@ -212,221 +214,203 @@ void handle_search_item(const int inventory[], int size, const char item_names[M
     printf("----------------------------------------\n");
 }
 
+typedef struct Adventure {
+    Map *map;
+    Player *player;
+    int *day;
+    int *hour;
+    int x;
+    int y;
+    char event[MAX_LINE_LEN];
+} Adventure;
+
+static int is_night(int hour) {
+    return hour >= 2 && hour < 8;
+}
+
+static Map* create_adventure_floor(int floor) {
+    int width = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
+    int height = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
+    Map *map = create_map(width, height, floor);
+
+    if (map != NULL && !generate_tower_floor(map)) {
+        free_map(&map);
+    }
+    return map;
+}
+
+static void evacuate_player(Adventure *adventure) {
+    Player *player = adventure->player;
+    int fee = player->gold / 2;
+    player->gold -= fee;
+    sleep_to_morning(adventure->day, adventure->hour);
+    player->hp = player->max_hp;
+    player->stamina = player->max_stamina;
+    printf("%s\nСпасатели забрали %d монет. Вы проснулись дома (день %d, 08:00).\n",
+           adventure->event, fee, *adventure->day);
+}
+
+static int read_adventure_command(void) {
+    printf("Управление: [W] вверх, [A] влево, [S] вниз, [D] вправо, [Q] домой\n");
+    printf("Ваш ход: ");
+
+    int command;
+    do {
+        command = getchar();
+    } while (command == '\n' || command == '\r' || command == ' ' || command == '\t');
+
+    if (command == EOF) {
+        return EOF;
+    }
+    int extra;
+    while ((extra = getchar()) != '\n' && extra != EOF) {
+        if (!isspace(extra)) {
+            command = '?';
+        }
+    }
+
+    return tolower(command);
+}
+
+static int ascend_tower(Adventure *adventure) {
+    Player *player = adventure->player;
+    int floor = adventure->map->current_floor;
+    int reward = BASE_FLOOR_REWARD * floor;
+    player->gold += reward;
+    player->stamina -= FLOOR_STAMINA_COST;
+    wait_hours(adventure->day, adventure->hour, 1);
+
+    if (player->stamina <= 0 || is_night(*adventure->hour)) {
+        snprintf(adventure->event, sizeof(adventure->event), "%s",
+                 player->stamina <= 0 ? "ОБМОРОК! Не хватило сил на подъём." : "ОБМОРОК! Наступила глубокая ночь.");
+        evacuate_player(adventure);
+        return 0;
+    }
+
+    free_map(&adventure->map);
+    adventure->map = create_adventure_floor(floor + 1);
+    if (adventure->map == NULL) {
+        printf("Ошибка выделения памяти для этажа %d!\n", floor + 1);
+        return 0;
+    }
+
+    adventure->x = adventure->map->start_x;
+    adventure->y = adventure->map->start_y;
+    snprintf(adventure->event, sizeof(adventure->event),
+             "Подъём на этаж %d: +%d золота, -%d выносливости, +1 час.",
+             floor + 1, reward, FLOOR_STAMINA_COST);
+    return 1;
+}
+
+static int update_adventure(Adventure *adventure, int command) {
+    Map *map = adventure->map;
+    Player *player = adventure->player;
+    int x = adventure->x;
+    int y = adventure->y;
+
+    switch (command) {
+        case EOF:
+            return 0;
+        case 'q':
+            if (x == map->start_x && y == map->start_y) {
+                printf("Вы возвращаетесь на ферму! Этаж: %d. Золото: %d.\n", map->current_floor, player->gold);
+                return 0;
+            }
+            snprintf(adventure->event, sizeof(adventure->event), "Выход возможен только с лестницы вниз (D).");
+            return 1;
+        case 'w':
+            y--;
+            break;
+        case 's':
+            y++;
+            break;
+        case 'a':
+            x--;
+            break;
+        case 'd':
+            x++;
+            break;
+        default:
+            snprintf(adventure->event, sizeof(adventure->event), "Неизвестная команда! Используйте W, A, S, D или Q.");
+            return 1;
+    }
+
+    if (!is_valid_coord(map, x, y) || map->grid[y][x] == '#') {
+        snprintf(adventure->event, sizeof(adventure->event), "Там каменная стена! Прохода нет.");
+        return 1;
+    }
+
+    char cell = map->grid[y][x];
+    if (cell == 'T' || cell == 'R' || cell == '+' || cell == 'M') {
+        snprintf(adventure->event, sizeof(adventure->event), "Путь преграждает объект (%c)!", cell);
+        return 1;
+    }
+
+    int stamina_cost = player->profession == PROF_SCOUT && rand() % 2 == 0 ? 0 : 1;
+    player->stamina -= stamina_cost;
+    if (player->stamina <= 0) {
+        snprintf(adventure->event, sizeof(adventure->event), "ОБМОРОК! Выносливость упала до нуля.");
+        evacuate_player(adventure);
+        return 0;
+    }
+
+    adventure->x = x;
+    adventure->y = y;
+    if (cell == 'U') {
+        return ascend_tower(adventure);
+    }
+    if (cell == '^') {
+        trigger_rune_trap(map, &adventure->x, &adventure->y);
+        snprintf(adventure->event, sizeof(adventure->event), "Руна перенесла вас в другое место этажа!");
+    } else if (cell == 'D') {
+        snprintf(adventure->event, sizeof(adventure->event), "Вы на лестнице вниз. Нажмите Q, чтобы выйти.");
+    } else {
+        snprintf(adventure->event, sizeof(adventure->event), "%s",
+                 stamina_cost == 0 ? "Пассивный бонус Разведчика: шаг не отнял сил." : "Вы сделали шаг.");
+    }
+    return 1;
+}
+
+static void render_adventure(const Adventure *adventure) {
+    const Player *player = adventure->player;
+    printf("\n HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
+           player->hp, player->max_hp, player->stamina, player->max_stamina,
+           player->gold, adventure->map->current_floor, *adventure->hour);
+    print_map(adventure->map, adventure->x, adventure->y);
+    printf("%s\n", adventure->event);
+}
+
 void handle_adventure(Player *player, int *current_day, int *current_hour) {
     if (!check_player_exists(player)) {
         return;
     }
-
     if (player->stamina <= 0) {
-        printf("\n----------------------------------------\n");
-        printf("У вас нет сил для похода (Выносливость: 0)! Отдохните и выспитесь.\n");
-        printf("----------------------------------------\n");
+        printf("У вас нет сил для похода! Отдохните и выспитесь.\n");
+        return;
+    }
+    if (is_night(*current_hour)) {
+        printf("На часах глубокая ночь (%02d:00)! Ночью походы запрещены.\n", *current_hour);
         return;
     }
 
-    if (*current_hour >= 2 && *current_hour < 8) {
-        printf("\n----------------------------------------\n");
-        printf("На часах глубокая ночь (%02d:00)! Ночью походы запрещены, пора спать.\n", *current_hour);
-        printf("----------------------------------------\n");
-        return;
-    }
-
-    int height = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
-    int width = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
-
-    Map *map = create_map(width, height, 1);
+    Map *map = create_adventure_floor(1);
     if (map == NULL) {
-        printf("\n----------------------------------------\n");
-        printf("Ошибка: не удалось выделить память под карту башни!\n");
-        printf("----------------------------------------\n");
+        printf("Ошибка выделения памяти для этажа башни!\n");
         return;
     }
 
-    if (!generate_tower_floor(map)) {
-        printf("Ошибка выделения памяти для сущностей этажа!\n");
-        free_map(&map);
-        return;
+    Adventure adventure = {
+        .map = map, .player = player, .day = current_day, .hour = current_hour,
+        .x = map->start_x, .y = map->start_y
+    };
+    snprintf(adventure.event, sizeof(adventure.event), "%s (%s) входит в башню.",
+             player->name, get_profession_name(player->profession));
+
+    render_adventure(&adventure);
+    while (update_adventure(&adventure, read_adventure_command())) {
+        render_adventure(&adventure);
     }
-    int player_x = map->start_x;
-    int player_y = map->start_y;
-    int in_tower = 1;
-
-    printf("\n======================================================================\n");
-    printf("Вы (%s, класс %s) смело ступаете в древнюю башню!\n", player->name, get_profession_name(player->profession));
-    printf("======================================================================\n");
-
-    while (in_tower) {
-        printf("\n======================================================================\n");
-        printf(" HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
-               player->hp, player->max_hp, player->stamina, player->max_stamina,
-               player->gold, map->current_floor, *current_hour);
-        printf("======================================================================\n");
-
-        print_map(map, player_x, player_y);
-
-        printf("Управление: [W] вверх, [A] влево, [S] вниз, [D] вправо, [Q] сбежать домой\n");
-        printf("Ваш ход: ");
-
-        char input[16];
-        if (scanf("%15s", input) != 1) {
-            clear_input_buffer();
-            continue;
-        }
-
-        char move = input[0];
-        int dx = 0;
-        int dy = 0;
-
-        if (move == 'w' || move == 'W') {
-            dy = -1;
-        } else if (move == 's' || move == 'S') {
-            dy = 1;
-        } else if (move == 'a' || move == 'A') {
-            dx = -1;
-        } else if (move == 'd' || move == 'D') {
-            dx = 1;
-        } else if (move == 'q' || move == 'Q') {
-            if (player_x == map->start_x && player_y == map->start_y) {
-                printf("\n======================================================================\n");
-                printf("Вы стоите на лестнице вниз (D) и благополучно возвращаетесь на ферму!\n");
-                printf("Итог экспедиции: покорено этажей — %d, сохранено золота: %d.\n", map->current_floor, player->gold);
-                printf("======================================================================\n");
-                in_tower = 0;
-                break;
-            } else {
-                printf("\n----------------------------------------\n");
-                printf("Сбежать домой нельзя! Выход (Q) возможен только с лестницы вниз (D).\n");
-                printf("----------------------------------------\n");
-                continue;
-            }
-        } else {
-            printf("\n----------------------------------------\n");
-            printf("Неизвестная команда! Используйте W, A, S, D или Q.\n");
-            printf("----------------------------------------\n");
-            continue;
-        }
-
-        int target_x = player_x + dx;
-        int target_y = player_y + dy;
-
-        if (!is_valid_coord(map, target_x, target_y)) {
-            printf("\n----------------------------------------\n");
-            printf("Вы не можете выйти за границы карты!\n");
-            printf("----------------------------------------\n");
-            continue;
-        }
-
-        char cell = map->grid[target_y][target_x];
-        if (cell == '#') {
-            printf("\n----------------------------------------\n");
-            printf("Там каменная стена! Прохода нет.\n");
-            printf("----------------------------------------\n");
-            continue;
-        } else if (cell == 'T' || cell == 'R' || cell == '+' || cell == 'M') {
-            printf("\n----------------------------------------\n");
-            printf("Путь преграждает объект (%c)!\n", cell);
-            printf("----------------------------------------\n");
-            continue;
-        }
-
-        // Расход выносливости за шаг (с учетом пассивного бонуса Разведчика)
-        int stamina_cost = 1;
-        if (player->profession == PROF_SCOUT) {
-            if (rand() % 2 == 0) {
-                stamina_cost = 0;
-                printf("[Пассивный бонус Разведчика: легкий шаг не отнял сил!]\n");
-            }
-        }
-        player->stamina -= stamina_cost;
-
-        // Проверка обморока от истощения сил
-        if (player->stamina <= 0) {
-            printf("\n======================================================================\n");
-            printf("ОБМОРОК! Ваша выносливость упала до нуля!\n");
-            printf("Вы упали без сил посреди древней башни.\n");
-            int fee = player->gold / 2;
-            player->gold -= fee;
-            printf("Спасательная служба эвакуировала вас на ферму.\n");
-            printf("За спасение изъято 50%% золота (-%d монет). Осталось: %d.\n", fee, player->gold);
-            sleep_to_morning(current_day, current_hour);
-            player->hp = player->max_hp;
-            player->stamina = player->max_stamina;
-            printf("Наступило утро следующего дня (День %d, 08:00). Силы полностью восстановлены.\n", *current_day);
-            printf("======================================================================\n");
-            free_map(&map);
-            return;
-        }
-
-        // Ловушка-руна
-        if (cell == '^') {
-            player_x = target_x;
-            player_y = target_y;
-            trigger_rune_trap(map, &player_x, &player_y);
-            continue;
-        }
-
-        player_x = target_x;
-        player_y = target_y;
-
-        // Переход на следующий этаж
-        if (player_x == map->up_x && player_y == map->up_y) {
-            int reward = BASE_FLOOR_REWARD * map->current_floor;
-            player->gold += reward;
-            player->stamina -= 5;
-            wait_hours(current_day, current_hour, 1);
-
-            printf("\n======================================================================\n");
-            printf("Вы ступили на лестницу вверх (U)!\n");
-            printf("Подъем на этаж: %d -> %d! (Затрачено: 5 энергии, +1 час времени)\n",
-                   map->current_floor, map->current_floor + 1);
-            printf("Награда за исследование этажа: +%d золота! (Всего золота: %d)\n", reward, player->gold);
-            printf("======================================================================\n");
-
-            // Проверка обморока по стамине или наступления 02:00 ночи
-            if (player->stamina <= 0 || (*current_hour >= 2 && *current_hour < 8)) {
-                printf("\n======================================================================\n");
-                if (player->stamina <= 0) {
-                    printf("ОБМОРОК! Вы обессилели во время крутого подъема по лестнице!\n");
-                } else {
-                    printf("ОБМОРОК! На часах наступило 02:00 ночи! В темноте башни вас сморил сон.\n");
-                }
-                int fee = player->gold / 2;
-                player->gold -= fee;
-                printf("Спасательная служба эвакуировала вас на ферму.\n");
-                printf("За спасение изъято 50%% золота (-%d монет). Осталось: %d.\n", fee, player->gold);
-                sleep_to_morning(current_day, current_hour);
-                player->hp = player->max_hp;
-                player->stamina = player->max_stamina;
-                printf("Наступило утро следующего дня (День %d, 08:00). Силы полностью восстановлены.\n", *current_day);
-                printf("======================================================================\n");
-                free_map(&map);
-                return;
-            }
-
-            int next_floor = map->current_floor + 1;
-            free_map(&map);
-
-            height = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
-            width = MIN_TOWER_SIZE + rand() % (MAX_TOWER_SIZE - MIN_TOWER_SIZE + 1);
-            map = create_map(width, height, next_floor);
-            if (map == NULL) {
-                printf("Ошибка выделения памяти для этажа %d!\n", next_floor);
-                return;
-            }
-
-            if (!generate_tower_floor(map)) {
-                printf("Ошибка выделения памяти для сущностей этажа!\n");
-                free_map(&map);
-                return;
-            }
-            player_x = map->start_x;
-            player_y = map->start_y;
-        } else if (player_x == map->start_x && player_y == map->start_y) {
-            printf("\nВы стоите на лестнице вниз (D). Отсюда можно сбежать домой (Q).\n");
-        }
-    }
-
-    free_map(&map);
+    free_map(&adventure.map);
 }
 
 int main(void) {
@@ -449,7 +433,12 @@ int main(void) {
     while (is_running) {
         print_menu(player);
 
-        if (scanf("%d", &choice) != 1) {
+        int read_result = scanf("%d", &choice);
+        if (read_result == EOF) {
+            free_player(&player);
+            break;
+        }
+        if (read_result != 1) {
             printf("\n----------------------------------------\n");
             printf("Ошибка: необходимо ввести целое число!\n");
             printf("----------------------------------------\n");

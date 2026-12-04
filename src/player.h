@@ -15,6 +15,8 @@ typedef struct Player {
     Profession profession;
     int hp;
     int max_hp;
+    int attack;
+    int defense;
     int stamina;
     int max_stamina;
     int gold;

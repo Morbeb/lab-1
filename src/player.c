@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define BASE_ATTACK 5
+#define BASE_DEFENSE 2
+
 const char* get_profession_name(Profession prof) {
     switch (prof) {
         case PROF_FARMER:
@@ -43,6 +46,8 @@ Player* create_player(const char *name, Profession prof) {
     strncpy(player->name, name, MAX_NAME_LEN - 1);
     player->name[MAX_NAME_LEN - 1] = '\0';
     player->profession = prof;
+    player->attack = BASE_ATTACK;
+    player->defense = BASE_DEFENSE;
 
     switch (prof) {
         case PROF_FARMER:
@@ -117,6 +122,8 @@ void print_player_card(const Player *player, int current_day, int current_hour, 
     printf("Особенность: %s\n", get_profession_desc(player->profession));
     printf("Здоровье:    %d / %d HP\n", player->hp, player->max_hp);
     printf("Энергия:     %d / %d\n", player->stamina, player->max_stamina);
+    printf("Атака:       %d\n", player->attack);
+    printf("Защита:      %d\n", player->defense);
     printf("Золото:      %d монет\n", player->gold);
     printf("Мировое время: День %d, %02d:00\n", current_day, current_hour);
     printf("----------------------------------------\n");

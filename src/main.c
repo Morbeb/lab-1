@@ -14,6 +14,7 @@
 
 #define BASE_FLOOR_REWARD 15
 #define FLOOR_STAMINA_COST 5
+#define ACTION_STAMINA_COST 2
 
 void print_menu(const Player *player) {
     printf("\n========================================\n");
@@ -223,6 +224,7 @@ typedef struct Adventure {
     int *hour;
     int x;
     int y;
+    const char (*item_names)[MAX_NAME_LEN];
     char event[MAX_LINE_LEN];
 } Adventure;
 
@@ -304,6 +306,16 @@ static int ascend_tower(Adventure *adventure) {
     return 1;
 }
 
+static int check_adventure_stamina(Adventure *adventure) {
+    if (adventure->player->stamina > 0) {
+        return 1;
+    }
+    printf("%s\n", adventure->event);
+    snprintf(adventure->event, sizeof(adventure->event), "ОБМОРОК! Выносливость упала до нуля.");
+    evacuate_player(adventure);
+    return 0;
+}
+
 static int update_adventure(Adventure *adventure, int command) {
     Map *map = adventure->map;
     Player *player = adventure->player;
@@ -343,16 +355,30 @@ static int update_adventure(Adventure *adventure, int command) {
     }
 
     char cell = map->grid[y][x];
-    if (cell == 'T' || cell == 'R' || cell == '+' || cell == 'M') {
+    Entity *entity = find_entity(map, x, y);
+    if (entity != NULL && entity->type == ENT_MONSTER) {
         snprintf(adventure->event, sizeof(adventure->event), "Путь преграждает объект (%c)!", cell);
         return 1;
+    }
+    if (entity != NULL) {
+        player->stamina -= ACTION_STAMINA_COST;
+        if (entity->type == ENT_HEAL) {
+            if (player->stamina <= 0) {
+                snprintf(adventure->event, sizeof(adventure->event), "Не хватило сил подобрать аптечку.");
+                return check_adventure_stamina(adventure);
+            }
+            adventure->x = x;
+            adventure->y = y;
+            collect_heal(map, entity, player, adventure->event);
+        } else {
+            gather_resource(map, entity, player, adventure->item_names, adventure->event);
+        }
+        return check_adventure_stamina(adventure);
     }
 
     int stamina_cost = player->profession == PROF_SCOUT && rand() % 2 == 0 ? 0 : 1;
     player->stamina -= stamina_cost;
-    if (player->stamina <= 0) {
-        snprintf(adventure->event, sizeof(adventure->event), "ОБМОРОК! Выносливость упала до нуля.");
-        evacuate_player(adventure);
+    if (!check_adventure_stamina(adventure)) {
         return 0;
     }
 
@@ -400,7 +426,8 @@ static void render_adventure(const Adventure *adventure) {
     printf("Последнее событие: %s\n", adventure->event);
 }
 
-void handle_adventure(Player *player, int *current_day, int *current_hour) {
+void handle_adventure(Player *player, int *current_day, int *current_hour,
+                      const char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
     if (!check_player_exists(player)) {
         return;
     }
@@ -421,7 +448,7 @@ void handle_adventure(Player *player, int *current_day, int *current_hour) {
 
     Adventure adventure = {
         .map = map, .player = player, .day = current_day, .hour = current_hour,
-        .x = map->start_x, .y = map->start_y
+        .x = map->start_x, .y = map->start_y, .item_names = item_names
     };
     snprintf(adventure.event, sizeof(adventure.event), "%s (%s) входит в башню.",
              player->name, get_profession_name(player->profession));
@@ -537,7 +564,7 @@ int main(void) {
                 break;
 
             case 11:
-                handle_adventure(player, &current_day, &current_hour);
+                handle_adventure(player, &current_day, &current_hour, item_names);
                 break;
 
             default:

@@ -7,6 +7,8 @@
 #define ITEM_WOOD 1
 #define ITEM_STONE 2
 #define ITEM_TROPHY 8
+#define HEAL_HP 15
+#define HEAL_STAMINA 10
 
 int generate_entities(Map *map) {
     const Entity samples[] = {
@@ -80,4 +82,63 @@ void free_entities(Map *map) {
         map->entities = NULL;
         map->entity_count = 0;
     }
+}
+
+Entity* find_entity(Map *map, int x, int y) {
+    for (int i = 0; i < map->entity_count; i++) {
+        Entity *entity = &map->entities[i];
+        if (entity->is_alive && entity->x == x && entity->y == y) {
+            return entity;
+        }
+    }
+    return NULL;
+}
+
+static void remove_entity(Map *map, Entity *entity) {
+    entity->is_alive = 0;
+    map->grid[entity->y][entity->x] = '.';
+}
+
+static int add_drop(Player *player, int item_id) {
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == 0) {
+            player->inventory[i] = item_id;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int gather_resource(Map *map, Entity *entity, Player *player,
+                    const char item_names[MAX_ITEMS][MAX_NAME_LEN], char event[MAX_LINE_LEN]) {
+    entity->hp -= player->attack;
+    if (entity->hp > 0) {
+        snprintf(event, MAX_LINE_LEN, "Урон ресурсу: %d. Осталось прочности: %d.",
+                 player->attack, entity->hp);
+        return 0;
+    }
+
+    remove_entity(map, entity);
+    if (add_drop(player, entity->drop_item_id)) {
+        snprintf(event, MAX_LINE_LEN, "Урон ресурсу: %d. Вы добыли: %s!",
+                 player->attack, get_item_name(entity->drop_item_id, item_names));
+    } else {
+        snprintf(event, MAX_LINE_LEN, "Урон ресурсу: %d. Ресурс разрушен. Рюкзак полон!", player->attack);
+    }
+    return 1;
+}
+
+void collect_heal(Map *map, Entity *entity, Player *player, char event[MAX_LINE_LEN]) {
+    int hp_gain = player->max_hp - player->hp;
+    int stamina_gain = player->max_stamina - player->stamina;
+    if (hp_gain > HEAL_HP) {
+        hp_gain = HEAL_HP;
+    }
+    if (stamina_gain > HEAL_STAMINA) {
+        stamina_gain = HEAL_STAMINA;
+    }
+    player->hp += hp_gain;
+    player->stamina += stamina_gain;
+    remove_entity(map, entity);
+    snprintf(event, MAX_LINE_LEN, "Вы подобрали аптечку: +%d HP, +%d выносливости.", hp_gain, stamina_gain);
 }

@@ -30,6 +30,8 @@ int find_item_by_name(const char item_names[MAX_ITEMS][MAX_NAME_LEN], int count,
 // Дневник фермера
 int save_diary_entry(const char *filename, const char *farmer_name, int day, int hour, const int inventory[], int size, const char item_names[MAX_ITEMS][MAX_NAME_LEN]);
 void handle_save_diary(const char *farmer_name, int day, int hour, const int inventory[], int size, const char item_names[MAX_ITEMS][MAX_NAME_LEN]);
+int save_adventure_entry(const char *farmer_name, int day, int floor,
+                         int resources, int monsters, const char *outcome);
 
 // Распаковщик RLE (Лабораторная работа №3)
 int decompress_rle_line(const char *compressed, char *decompressed, int max_len);

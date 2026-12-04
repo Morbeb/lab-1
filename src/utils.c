@@ -205,6 +205,21 @@ void handle_save_diary(const char *farmer_name, int day, int hour, const int inv
     printf("----------------------------------------\n");
 }
 
+int save_adventure_entry(const char *farmer_name, int day, int floor,
+                         int resources, int monsters, const char *outcome) {
+    FILE *f = fopen("diary.txt", "a");
+    if (f == NULL) {
+        return 0;
+    }
+
+    int written = fprintf(f, "=== Отчёт о походе ===\n"
+                            "Герой: %s\nДень: %d\nЭтаж: %d\n"
+                            "Добыто ресурсов: %d\nПобеждено монстров: %d\nИтог: %s\n\n",
+                          farmer_name, day, floor, resources, monsters, outcome);
+    int closed = fclose(f);
+    return written >= 0 && closed == 0;
+}
+
 int decompress_rle_line(const char *compressed, char *decompressed, int max_len) {
     int in_idx = 0;
     int out_idx = 0;

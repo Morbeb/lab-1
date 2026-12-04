@@ -9,6 +9,8 @@
 #define ITEM_TROPHY 8
 #define HEAL_HP 15
 #define HEAL_STAMINA 10
+#define MONSTER_GOLD_PER_FLOOR 5
+#define TROPHY_CHANCE 30
 
 int generate_entities(Map *map) {
     const Entity samples[] = {
@@ -141,4 +143,36 @@ void collect_heal(Map *map, Entity *entity, Player *player, char event[MAX_LINE_
     player->stamina += stamina_gain;
     remove_entity(map, entity);
     snprintf(event, MAX_LINE_LEN, "Вы подобрали аптечку: +%d HP, +%d выносливости.", hp_gain, stamina_gain);
+}
+
+static int get_damage(int attack, int defense) {
+    int damage = attack - defense / 2;
+    return damage > 0 ? damage : 1;
+}
+
+int fight_monster(Map *map, Entity *entity, Player *player,
+                  const char item_names[MAX_ITEMS][MAX_NAME_LEN], char event[MAX_LINE_LEN]) {
+    int damage = get_damage(player->attack, entity->defense);
+    entity->hp -= damage;
+    if (entity->hp > 0) {
+        int counter_damage = get_damage(entity->attack, player->defense);
+        player->hp -= counter_damage;
+        snprintf(event, MAX_LINE_LEN, "Урон монстру: %d. У монстра осталось %d HP. Вы потеряли %d HP.",
+                 damage, entity->hp, counter_damage);
+        return 0;
+    }
+
+    remove_entity(map, entity);
+    int reward = MONSTER_GOLD_PER_FLOOR * map->current_floor;
+    player->gold += reward;
+    int length = snprintf(event, MAX_LINE_LEN, "Урон монстру: %d. Монстр побеждён! +%d золота.", damage, reward);
+    if (rand() % 100 < TROPHY_CHANCE) {
+        if (add_drop(player, entity->drop_item_id)) {
+            snprintf(event + length, MAX_LINE_LEN - length, " Трофей: %s.",
+                     get_item_name(entity->drop_item_id, item_names));
+        } else {
+            snprintf(event + length, MAX_LINE_LEN - length, " Рюкзак полон! Трофей потерян.");
+        }
+    }
+    return 1;
 }

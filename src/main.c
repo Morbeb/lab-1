@@ -5,6 +5,8 @@
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 #include "utils.h"
 #include "player.h"
@@ -371,13 +373,31 @@ static int update_adventure(Adventure *adventure, int command) {
     return 1;
 }
 
+static void clear_adventure_screen(void) {
+#ifdef _WIN32
+    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (GetConsoleMode(output, &mode) &&
+        SetConsoleMode(output, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+        printf("\033[2J\033[H");
+        fflush(stdout);
+        SetConsoleMode(output, mode);
+    }
+#else
+    if (isatty(STDOUT_FILENO)) {
+        printf("\033[2J\033[H");
+    }
+#endif
+}
+
 static void render_adventure(const Adventure *adventure) {
     const Player *player = adventure->player;
+    clear_adventure_screen();
+    print_map(adventure->map, adventure->x, adventure->y);
     printf("\n HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina,
            player->gold, adventure->map->current_floor, *adventure->hour);
-    print_map(adventure->map, adventure->x, adventure->y);
-    printf("%s\n", adventure->event);
+    printf("Последнее событие: %s\n", adventure->event);
 }
 
 void handle_adventure(Player *player, int *current_day, int *current_hour) {

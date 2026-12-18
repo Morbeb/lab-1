@@ -11,6 +11,7 @@
 #include "utils.h"
 #include "player.h"
 #include "map.h"
+#include "save.h"
 
 #define BASE_FLOOR_REWARD 15
 #define FLOOR_STAMINA_COST 5
@@ -39,6 +40,7 @@ void print_menu(const Player *player) {
     printf("[9] Записать состояние в дневник (diary.txt)\n");
     printf("[10] Распаковать карту участка (output.txt)\n");
     printf("[11] Отправиться в приключение (Башня)\n");
+    printf("[S] Сохранить персонажа\n");
     printf("[P] Показать статистику\n");
     printf("----------------------------------------\n");
     printf("Выберите пункт меню: ");
@@ -578,6 +580,15 @@ int main(void) {
         }
 
         switch (choice) {
+            case 'S':
+                if (check_player_exists(player)) {
+                    if (save_profile(player, current_day, current_hour)) {
+                        printf("Персонаж сохранён в %s.\n", SAVE_FILE);
+                    } else {
+                        printf("Ошибка записи в %s!\n", SAVE_FILE);
+                    }
+                }
+                break;
             case 'P':
                 if (check_player_exists(player)) {
                     print_stats(player);

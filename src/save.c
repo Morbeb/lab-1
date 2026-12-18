@@ -1,10 +1,134 @@
 #include "save.h"
+#include <stdlib.h>
+#include <errno.h>
+#include <limits.h>
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
 #define SAVE_HEADER "FARM 1"
 #define SAVE_END "END"
+#define HOURS_PER_DAY 24
+#define MAX_SAVED_VALUE (INT_MAX / 2)
+
+static int read_line(FILE *file, char *line, size_t capacity) {
+    size_t length = 0;
+    int ch;
+    while ((ch = fgetc(file)) != EOF && ch != '\n') {
+        if (ch == '\0' || length + 1 >= capacity) {
+            return 0;
+        }
+        line[length++] = (char)ch;
+    }
+    if (length > 0 && line[length - 1] == '\r') {
+        length--;
+    }
+    line[length] = '\0';
+    return length > 0 && !ferror(file);
+}
+
+static int read_numbers(FILE *file, int *values, int count) {
+    char line[MAX_LINE_LEN];
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    char *cursor = line;
+    for (int i = 0; i < count; i++) {
+        char *end;
+        errno = 0;
+        long value = strtol(cursor, &end, 10);
+        if (end == cursor || errno == ERANGE || value < 0 || value > MAX_SAVED_VALUE) {
+            return 0;
+        }
+        if (i < count - 1 && *end != ' ') {
+            return 0;
+        }
+        values[i] = (int)value;
+        cursor = end;
+    }
+    return *cursor == '\0';
+}
+
+static int read_profile(FILE *file, Player *saved, int *day, int *hour) {
+    char line[MAX_LINE_LEN];
+    if (!read_line(file, line, sizeof(line)) || strcmp(line, SAVE_HEADER) != 0 ||
+        !read_line(file, line, sizeof(line)) || strlen(line) >= sizeof(saved->name) ||
+        strchr(line, '\r') != NULL) {
+        return 0;
+    }
+    strcpy(saved->name, line);
+
+    int world[3], health[5], combat[4], counts[5], records[4];
+    if (!read_numbers(file, world, 3) || !read_numbers(file, health, 5) ||
+        !read_numbers(file, combat, 4) || !read_numbers(file, saved->inventory, INVENTORY_SIZE) ||
+        !read_numbers(file, counts, 5) || !read_numbers(file, records, 4) ||
+        !read_line(file, line, sizeof(line)) || strcmp(line, SAVE_END) != 0 ||
+        fgetc(file) != EOF || ferror(file)) {
+        return 0;
+    }
+    if (world[0] == 0 || world[1] >= HOURS_PER_DAY ||
+        world[2] < PROF_FARMER || world[2] > PROF_SCOUT) {
+        return 0;
+    }
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (saved->inventory[i] >= MAX_ITEMS) {
+            return 0;
+        }
+    }
+    saved->profession = (Profession)world[2];
+    saved->hp = health[0];
+    saved->max_hp = health[1];
+    saved->stamina = health[2];
+    saved->max_stamina = health[3];
+    saved->gold = health[4];
+    saved->attack = combat[0];
+    saved->defense = combat[1];
+    saved->level = combat[2];
+    saved->exp = combat[3];
+    if (saved->hp == 0 || saved->hp > saved->max_hp ||
+        saved->stamina == 0 || saved->stamina > saved->max_stamina ||
+        saved->attack == 0 || saved->level == 0 || saved->level >= INT_MAX / EXP_PER_LEVEL ||
+        saved->exp >= get_level_exp(saved)) {
+        return 0;
+    }
+    saved->stats = (Stats){
+        .steps = counts[0], .resources = counts[1], .heals = counts[2],
+        .monsters = counts[3], .max_floor = counts[4],
+        .max_damage_dealt = records[0], .max_damage_taken = records[1],
+        .best_floor_seconds = records[2], .total_seconds = records[3]
+    };
+    *day = world[0];
+    *hour = world[1];
+    return 1;
+}
+
+int load_profile(const char *filename, Player **player, int *day, int *hour) {
+    FILE *file = fopen(filename, "rb");
+    if (file == NULL) {
+        printf("Не удалось открыть сохранение %s.\n", filename);
+        return 0;
+    }
+    Player saved = {0};
+    int saved_day, saved_hour;
+    int valid = read_profile(file, &saved, &saved_day, &saved_hour);
+    if (fclose(file) != 0 || !valid) {
+        printf("Файл сохранения %s повреждён.\n", filename);
+        return 0;
+    }
+    Player *loaded = malloc(sizeof(Player));
+    if (loaded == NULL) {
+        printf("Ошибка выделения памяти для персонажа!\n");
+        return 0;
+    }
+    *loaded = saved;
+    free_player(player);
+    loaded->session_start = time(NULL);
+    *player = loaded;
+    *day = saved_day;
+    *hour = saved_hour;
+    printf("Персонаж %s загружен из %s.\n", loaded->name, filename);
+    return 1;
+}
 
 static int write_profile(FILE *file, const Player *player, int day, int hour) {
     const Stats *stats = &player->stats;

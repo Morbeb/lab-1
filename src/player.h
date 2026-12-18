@@ -4,6 +4,8 @@
 #include "utils.h"
 #include <time.h>
 
+#define EXP_PER_LEVEL 20
+
 typedef enum {
     PROF_FARMER = 1,
     PROF_LUMBERJACK = 2,

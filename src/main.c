@@ -41,6 +41,7 @@ void print_menu(const Player *player) {
     printf("[10] Распаковать карту участка (output.txt)\n");
     printf("[11] Отправиться в приключение (Башня)\n");
     printf("[S] Сохранить персонажа\n");
+    printf("[L] Загрузить персонажа\n");
     printf("[P] Показать статистику\n");
     printf("----------------------------------------\n");
     printf("Выберите пункт меню: ");
@@ -588,6 +589,9 @@ int main(void) {
                         printf("Ошибка записи в %s!\n", SAVE_FILE);
                     }
                 }
+                break;
+            case 'L':
+                load_profile(SAVE_FILE, &player, &current_day, &current_hour);
                 break;
             case 'P':
                 if (check_player_exists(player)) {

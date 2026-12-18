@@ -5,7 +5,6 @@
 
 #define BASE_ATTACK 5
 #define BASE_DEFENSE 2
-#define EXP_PER_LEVEL 20
 #define LEVEL_ATTACK_BONUS 1
 #define LEVEL_DEFENSE_BONUS 1
 #define LEVEL_HP_BONUS 10
@@ -212,12 +211,10 @@ Player* handle_create_or_recreate_player(Player *current_player) {
     if (fgets(name_buf, sizeof(name_buf), stdin) == NULL) {
         return NULL;
     }
-    size_t len = strlen(name_buf);
-    if (len > 0 && name_buf[len - 1] == '\n') {
-        name_buf[len - 1] = '\0';
-    } else {
+    if (strchr(name_buf, '\n') == NULL) {
         clear_input_buffer();
     }
+    name_buf[strcspn(name_buf, "\r\n")] = '\0';
     if (strlen(name_buf) == 0) {
         strcpy(name_buf, "Герой");
     }

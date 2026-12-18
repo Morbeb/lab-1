@@ -10,6 +10,16 @@ typedef enum {
     PROF_SCOUT = 4
 } Profession;
 
+typedef struct Stats {
+    int steps;
+    int resources;
+    int heals;
+    int monsters;
+    int max_floor;
+    int max_damage_dealt;
+    int max_damage_taken;
+} Stats;
+
 typedef struct Player {
     char name[MAX_NAME_LEN];
     Profession profession;
@@ -25,6 +35,7 @@ typedef struct Player {
     int x;
     int y;
     int inventory[INVENTORY_SIZE];
+    Stats stats;
 } Player;
 
 Player* create_player(const char *name, Profession prof);

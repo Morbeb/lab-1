@@ -54,6 +54,7 @@ Player* create_player(const char *name, Profession prof) {
     player->defense = BASE_DEFENSE;
     player->exp = 0;
     player->level = 1;
+    player->stats = (Stats){0};
 
     switch (prof) {
         case PROF_FARMER:

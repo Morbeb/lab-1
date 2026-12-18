@@ -291,6 +291,15 @@ static int read_adventure_command(void) {
     return tolower(command);
 }
 
+static void enter_floor(Adventure *adventure) {
+    Map *map = adventure->map;
+    adventure->x = map->start_x;
+    adventure->y = map->start_y;
+    if (map->current_floor > adventure->player->stats.max_floor) {
+        adventure->player->stats.max_floor = map->current_floor;
+    }
+}
+
 static int ascend_tower(Adventure *adventure) {
     Player *player = adventure->player;
     int floor = adventure->map->current_floor;
@@ -313,8 +322,7 @@ static int ascend_tower(Adventure *adventure) {
         return 0;
     }
 
-    adventure->x = adventure->map->start_x;
-    adventure->y = adventure->map->start_y;
+    enter_floor(adventure);
     snprintf(adventure->event, sizeof(adventure->event),
              "Подъём на этаж %d: +%d золота, -%d выносливости, +1 час.",
              floor + 1, reward, FLOOR_STAMINA_COST);
@@ -344,13 +352,17 @@ static int interact_with_entity(Adventure *adventure, Entity *entity) {
         adventure->x = entity->x;
         adventure->y = entity->y;
         collect_heal(adventure->map, entity, player, adventure->event);
+        player->stats.steps++;
+        player->stats.heals++;
     } else if (entity->type == ENT_MONSTER) {
         int defeated = fight_monster(adventure->map, entity, player, adventure->item_names, adventure->event);
         adventure->monsters += defeated;
+        player->stats.monsters += defeated;
         exp = defeated * MONSTER_EXP;
     } else {
         int gathered = gather_resource(adventure->map, entity, player, adventure->item_names, adventure->event);
         adventure->resources += gathered;
+        player->stats.resources += gathered;
         exp = gathered * RESOURCE_EXP;
     }
 
@@ -427,6 +439,7 @@ static int update_adventure(Adventure *adventure, int command) {
 
     adventure->x = x;
     adventure->y = y;
+    player->stats.steps++;
     if (cell == 'U') {
         return ascend_tower(adventure);
     }
@@ -492,8 +505,9 @@ void handle_adventure(Player *player, int *current_day, int *current_hour,
 
     Adventure adventure = {
         .map = map, .player = player, .day = current_day, .hour = current_hour,
-        .x = map->start_x, .y = map->start_y, .item_names = item_names
+        .item_names = item_names
     };
+    enter_floor(&adventure);
     snprintf(adventure.event, sizeof(adventure.event), "%s (%s) входит в башню.",
              player->name, get_profession_name(player->profession));
 

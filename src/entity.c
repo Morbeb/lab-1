@@ -153,9 +153,15 @@ static int get_damage(int attack, int defense) {
 int fight_monster(Map *map, Entity *entity, Player *player,
                   const char item_names[MAX_ITEMS][MAX_NAME_LEN], char event[MAX_LINE_LEN]) {
     int damage = get_damage(player->attack, entity->defense);
+    if (damage > player->stats.max_damage_dealt) {
+        player->stats.max_damage_dealt = damage;
+    }
     entity->hp -= damage;
     if (entity->hp > 0) {
         int counter_damage = get_damage(entity->attack, player->defense);
+        if (counter_damage > player->stats.max_damage_taken) {
+            player->stats.max_damage_taken = counter_damage;
+        }
         player->hp -= counter_damage;
         snprintf(event, MAX_LINE_LEN, "Урон монстру: %d. У монстра осталось %d HP. Вы потеряли %d HP.",
                  damage, entity->hp, counter_damage);

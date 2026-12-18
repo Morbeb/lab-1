@@ -69,7 +69,7 @@ void sleep_to_morning(int *day, int *hour) {
     *hour = 8;
 }
 
-void handle_time_menu(int *day, int *hour) {
+int handle_time_menu(int *day, int *hour) {
     int running = 1;
     while (running) {
         printf("\n========================================\n");
@@ -86,7 +86,7 @@ void handle_time_menu(int *day, int *hour) {
         int choice;
         int read_result = read_number(&choice);
         if (read_result == EOF) {
-            return;
+            return 0;
         }
         if (read_result != 1) {
             printf("\nОшибка: введите число!\n");
@@ -128,13 +128,13 @@ void handle_time_menu(int *day, int *hour) {
             case 3:
                 sleep_to_morning(day, hour);
                 printf("\nВы сладко проспали до утра! Наступил День %d, 08:00.\n", *day);
-                running = 0;
-                break;
+                return 1;
             default:
                 printf("\nНеверный пункт меню!\n");
                 break;
         }
     }
+    return 0;
 }
 
 int load_items(char item_names[MAX_ITEMS][MAX_NAME_LEN]) {

@@ -548,10 +548,15 @@ void handle_adventure(Player *player, int *current_day, int *current_hour,
              player->name, get_profession_name(player->profession));
 
     render_adventure(&adventure);
-    while (update_adventure(&adventure, read_adventure_command())) {
+    int command;
+    while ((command = read_adventure_command()) != EOF && update_adventure(&adventure, command)) {
         render_adventure(&adventure);
     }
+    int returned_home = command != EOF && adventure.map != NULL;
     free_map(&adventure.map);
+    if (returned_home) {
+        autosave_profile(player, *current_day, *current_hour);
+    }
 }
 
 int main(int argc, char *argv[]) {
@@ -571,10 +576,17 @@ int main(int argc, char *argv[]) {
         printf("Предупреждение: файл items.txt не найден! Загружены базовые названия.\n");
     }
 
-    if (argc == 2) {
+    if (argc == 2 && strcmp(argv[1], "--restore") == 0) {
+        if (restore_profile()) {
+            printf("Сохранение восстановлено из %s.\n", BACKUP_FILE);
+            load_profile(SAVE_FILE, &player, &current_day, &current_hour);
+        } else {
+            printf("Ошибка восстановления. Проверьте файл %s и права на запись.\n", BACKUP_FILE);
+        }
+    } else if (argc == 2) {
         load_profile(argv[1], &player, &current_day, &current_hour);
     } else if (argc > 2) {
-        printf("Использование: %s [файл сохранения]\n", argv[0]);
+        printf("Использование: %s [файл сохранения | --restore]\n", argv[0]);
     }
 
     while (is_running) {
@@ -623,11 +635,11 @@ int main(int argc, char *argv[]) {
                 break;
 
             case 3: {
-                int prev_day = current_day;
-                handle_time_menu(&current_day, &current_hour);
-                if (current_day > prev_day && player != NULL) {
+                int slept = handle_time_menu(&current_day, &current_hour);
+                if (slept && player != NULL) {
                     player->hp = player->max_hp;
                     player->stamina = player->max_stamina;
+                    autosave_profile(player, current_day, current_hour);
                     printf("\nВы отлично выспались! Здоровье (%d HP) и выносливость (%d) полностью восстановлены.\n", player->hp, player->stamina);
                 }
                 break;

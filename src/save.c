@@ -157,16 +157,77 @@ static int replace_file(const char *temp, const char *target) {
 #endif
 }
 
-int save_profile(const Player *player, int day, int hour) {
-    const char *temp = SAVE_FILE ".tmp";
+static int copy_profile(const char *source, const char *target, const char *temp, int restoring) {
+    FILE *input = fopen(source, "rb");
+    if (input == NULL) {
+        return !restoring && errno == ENOENT;
+    }
+    if (restoring) {
+        Player saved = {0};
+        int day, hour;
+        if (!read_profile(input, &saved, &day, &hour) || fseek(input, 0, SEEK_SET) != 0) {
+            fclose(input);
+            return 0;
+        }
+    }
+
+    FILE *output = fopen(temp, "wbx");
+    if (output == NULL) {
+        fclose(input);
+        return 0;
+    }
+    char buffer[MAX_LINE_LEN];
+    size_t bytes;
+    while ((bytes = fread(buffer, 1, sizeof(buffer), input)) > 0) {
+        if (fwrite(buffer, 1, bytes, output) != bytes) {
+            break;
+        }
+    }
+    int copied = bytes == 0 && !ferror(input);
+    fclose(input);
+    if (fclose(output) != 0 || !copied || !replace_file(temp, target)) {
+        remove(temp);
+        return 0;
+    }
+    return 1;
+}
+
+int restore_profile(void) {
+    return copy_profile(BACKUP_FILE, SAVE_FILE, SAVE_FILE ".tmp", 1);
+}
+
+static int save_to_file(const Player *player, int day, int hour, int automatic) {
+    const char *target = automatic ? AUTOSAVE_FILE : SAVE_FILE;
+    const char *temp = automatic ? AUTOSAVE_FILE ".tmp" : SAVE_FILE ".tmp";
     FILE *file = fopen(temp, "wbx");
     if (file == NULL) {
         return 0;
     }
     int written = write_profile(file, player, day, hour);
-    if (fclose(file) != 0 || !written || !replace_file(temp, SAVE_FILE)) {
+    if (fclose(file) != 0 || !written) {
+        remove(temp);
+        return 0;
+    }
+    if (!automatic && !copy_profile(SAVE_FILE, BACKUP_FILE, BACKUP_FILE ".tmp", 0)) {
+        printf("Не удалось создать резервную копию %s.\n", BACKUP_FILE);
+        remove(temp);
+        return 0;
+    }
+    if (!replace_file(temp, target)) {
         remove(temp);
         return 0;
     }
     return 1;
+}
+
+int save_profile(const Player *player, int day, int hour) {
+    return save_to_file(player, day, hour, 0);
+}
+
+void autosave_profile(const Player *player, int day, int hour) {
+    if (save_to_file(player, day, hour, 1)) {
+        printf("Автосохранение: %s\n", AUTOSAVE_FILE);
+    } else {
+        printf("Ошибка автосохранения в %s!\n", AUTOSAVE_FILE);
+    }
 }

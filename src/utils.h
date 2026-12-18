@@ -21,7 +21,7 @@ int get_hours_until_curfew(int hour);
 int can_wait_hours(int current_hour, int hours_to_wait);
 void wait_hours(int *day, int *hour, int hours_to_wait);
 void sleep_to_morning(int *day, int *hour);
-void handle_time_menu(int *day, int *hour);
+int handle_time_menu(int *day, int *hour);
 
 // Работа с каталогом предметов
 int load_items(char item_names[MAX_ITEMS][MAX_NAME_LEN]);

@@ -17,6 +17,7 @@
 #define ACTION_STAMINA_COST 2
 #define RESOURCE_EXP 5
 #define MONSTER_EXP 10
+#define LAST_MENU_NUMBER 11
 
 void print_menu(const Player *player) {
     printf("\n========================================\n");
@@ -38,8 +39,35 @@ void print_menu(const Player *player) {
     printf("[9] Записать состояние в дневник (diary.txt)\n");
     printf("[10] Распаковать карту участка (output.txt)\n");
     printf("[11] Отправиться в приключение (Башня)\n");
+    printf("[P] Показать статистику\n");
     printf("----------------------------------------\n");
     printf("Выберите пункт меню: ");
+}
+
+static int read_menu_choice(void) {
+    char line[MAX_LINE_LEN];
+    if (fgets(line, sizeof(line), stdin) == NULL) {
+        return EOF;
+    }
+    if (strchr(line, '\n') == NULL && !feof(stdin)) {
+        clear_input_buffer();
+        return '?';
+    }
+    char *start = line + strspn(line, " \t");
+    size_t length = strcspn(start, " \t\r\n");
+    if (length == 0 || start[length + strspn(start + length, " \t\r\n")] != '\0') {
+        return '?';
+    }
+    start[length] = '\0';
+    if (length == 1 && isalpha((unsigned char)*start)) {
+        return toupper((unsigned char)*start);
+    }
+    char *end;
+    long choice = strtol(start, &end, 10);
+    if (*end != '\0' || choice < 0 || choice > LAST_MENU_NUMBER) {
+        return '?';
+    }
+    return (int)choice;
 }
 
 int check_player_exists(const Player *player) {
@@ -69,11 +97,10 @@ void handle_put_item(int inventory[], int size, const char item_names[MAX_ITEMS]
     int item_id;
 
     printf("Введите индекс слота (от 0 до %d): ", size - 1);
-    if (scanf("%d", &slot) != 1) {
+    if (read_number(&slot) != 1) {
         printf("\n----------------------------------------\n");
         printf("Ошибка: введено не число!\n");
         printf("----------------------------------------\n");
-        clear_input_buffer();
         return;
     }
 
@@ -85,11 +112,10 @@ void handle_put_item(int inventory[], int size, const char item_names[MAX_ITEMS]
     }
 
     printf("Введите ID предмета (от 0 до 9): ");
-    if (scanf("%d", &item_id) != 1) {
+    if (read_number(&item_id) != 1) {
         printf("\n----------------------------------------\n");
         printf("Ошибка: введено не число!\n");
         printf("----------------------------------------\n");
-        clear_input_buffer();
         return;
     }
 
@@ -109,11 +135,10 @@ void handle_put_item(int inventory[], int size, const char item_names[MAX_ITEMS]
 void handle_clear_slot(int inventory[], int size) {
     int slot;
     printf("Введите индекс слота для очистки (от 0 до %d): ", size - 1);
-    if (scanf("%d", &slot) != 1) {
+    if (read_number(&slot) != 1) {
         printf("\n----------------------------------------\n");
         printf("Ошибка: введено не число!\n");
         printf("----------------------------------------\n");
-        clear_input_buffer();
         return;
     }
 
@@ -178,7 +203,6 @@ void handle_duplicates(int inventory[], int size, const char item_names[MAX_ITEM
 void handle_search_item(const int inventory[], int size, const char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
     char search_name[MAX_NAME_LEN];
     printf("Введите название предмета для поиска: ");
-    clear_input_buffer();
     if (fgets(search_name, MAX_NAME_LEN, stdin) == NULL) {
         return;
     }
@@ -231,6 +255,7 @@ typedef struct Adventure {
     int y;
     int resources;
     int monsters;
+    time_t floor_start;
     const char (*item_names)[MAX_NAME_LEN];
     char event[MAX_LINE_LEN];
 } Adventure;
@@ -292,6 +317,7 @@ static int read_adventure_command(void) {
 }
 
 static void enter_floor(Adventure *adventure) {
+    adventure->floor_start = time(NULL);
     Map *map = adventure->map;
     adventure->x = map->start_x;
     adventure->y = map->start_y;
@@ -315,6 +341,10 @@ static int ascend_tower(Adventure *adventure) {
         return 0;
     }
 
+    long long elapsed = (long long)difftime(time(NULL), adventure->floor_start);
+    if (elapsed < 0) {
+        elapsed = 0;
+    }
     free_map(&adventure->map);
     adventure->map = create_adventure_floor(floor + 1);
     if (adventure->map == NULL) {
@@ -322,10 +352,13 @@ static int ascend_tower(Adventure *adventure) {
         return 0;
     }
 
+    if (player->stats.max_floor < 2 || elapsed < player->stats.best_floor_seconds) {
+        player->stats.best_floor_seconds = elapsed;
+    }
     enter_floor(adventure);
     snprintf(adventure->event, sizeof(adventure->event),
-             "Подъём на этаж %d: +%d золота, -%d выносливости, +1 час.",
-             floor + 1, reward, FLOOR_STAMINA_COST);
+             "Этаж пройден за %lld сек. Подъём на этаж %d: +%d золота, -%d выносливости, +1 час.",
+             elapsed, floor + 1, reward, FLOOR_STAMINA_COST);
     return 1;
 }
 
@@ -538,20 +571,18 @@ int main(void) {
     while (is_running) {
         print_menu(player);
 
-        int read_result = scanf("%d", &choice);
-        if (read_result == EOF) {
+        choice = read_menu_choice();
+        if (choice == EOF) {
             free_player(&player);
             break;
         }
-        if (read_result != 1) {
-            printf("\n----------------------------------------\n");
-            printf("Ошибка: необходимо ввести целое число!\n");
-            printf("----------------------------------------\n");
-            clear_input_buffer();
-            continue;
-        }
 
         switch (choice) {
+            case 'P':
+                if (check_player_exists(player)) {
+                    print_stats(player);
+                }
+                break;
             case 0:
                 printf("\n----------------------------------------\n");
                 printf("Завершение работы программы.\n");

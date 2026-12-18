@@ -55,6 +55,7 @@ Player* create_player(const char *name, Profession prof) {
     player->exp = 0;
     player->level = 1;
     player->stats = (Stats){0};
+    player->session_start = time(NULL);
 
     switch (prof) {
         case PROF_FARMER:
@@ -105,8 +106,35 @@ Player* create_player(const char *name, Profession prof) {
     return player;
 }
 
+long long get_play_time(const Player *player) {
+    double elapsed = difftime(time(NULL), player->session_start);
+    return player->stats.total_seconds + (elapsed > 0 ? (long long)elapsed : 0);
+}
+
+void print_stats(const Player *player) {
+    const Stats *stats = &player->stats;
+    printf("\n========================================\n");
+    printf("    СТАТИСТИКА: %s\n", player->name);
+    printf("========================================\n");
+    printf("Шагов в походах: %d\n", stats->steps);
+    printf("Добыто ресурсов: %d\n", stats->resources);
+    printf("Собрано аптечек: %d\n", stats->heals);
+    printf("Побеждено монстров: %d\n", stats->monsters);
+    printf("Максимальный этаж: %d\n", stats->max_floor);
+    printf("Максимальный нанесённый урон: %d\n", stats->max_damage_dealt);
+    printf("Максимальный полученный урон: %d\n", stats->max_damage_taken);
+    if (stats->max_floor > 1) {
+        printf("Лучшее время этажа: %lld сек.\n", stats->best_floor_seconds);
+    } else {
+        printf("Лучшее время этажа: нет пройденных этажей\n");
+    }
+    printf("Время в игре: %lld сек.\n", get_play_time(player));
+    printf("========================================\n");
+}
+
 void free_player(Player **player_ptr) {
     if (player_ptr != NULL && *player_ptr != NULL) {
+        print_stats(*player_ptr);
         printf("Память структуры по адресу %p освобождена\n", (void*)*player_ptr);
         free(*player_ptr);
         *player_ptr = NULL;
@@ -171,16 +199,12 @@ Player* handle_create_or_recreate_player(Player *current_player) {
         printf("Внимание: персонаж '%s' уже существует!\n", current_player->name);
         printf("Точно хотите удалить его и создать заново? (1 - Да, 0 - Отмена): ");
         int confirm = 0;
-        if (scanf("%d", &confirm) != 1 || confirm != 1) {
+        if (read_number(&confirm) != 1 || confirm != 1) {
             printf("Пересоздание отменено.\n");
             printf("----------------------------------------\n");
-            clear_input_buffer();
             return current_player;
         }
-        clear_input_buffer();
         free_player(&current_player);
-    } else {
-        clear_input_buffer();
     }
 
     char name_buf[MAX_NAME_LEN];
@@ -206,13 +230,12 @@ Player* handle_create_or_recreate_player(Player *current_player) {
         printf("[3] Шахтёр    - Закалённый горняк       (HP: 130, Стамина: 45, Золото: 30)\n");
         printf("[4] Разведчик - Ловкий следопыт         (HP: 90,  Стамина: 70, Золото: 10, 50%% бесплатный шаг)\n");
         printf("Ваш выбор (1-4): ");
-        int read_result = scanf("%d", &prof_choice);
+        int read_result = read_number(&prof_choice);
         if (read_result == EOF) {
             return NULL;
         }
         if (read_result != 1) {
             printf("Ошибка ввода! Введите число от 1 до 4.\n");
-            clear_input_buffer();
             prof_choice = 0;
             continue;
         }
@@ -220,7 +243,6 @@ Player* handle_create_or_recreate_player(Player *current_player) {
             printf("Неверный номер класса! Повторите ввод.\n");
         }
     }
-    clear_input_buffer();
 
     Player *new_player = create_player(name_buf, (Profession)prof_choice);
     if (new_player != NULL) {

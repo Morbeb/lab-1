@@ -13,6 +13,7 @@
 
 // Вспомогательные функции ввода
 void clear_input_buffer(void);
+int read_number(int *value);
 
 // Время и режим дня
 void print_time(int day, int hour);

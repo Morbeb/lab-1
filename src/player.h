@@ -2,6 +2,7 @@
 #define PLAYER_H
 
 #include "utils.h"
+#include <time.h>
 
 typedef enum {
     PROF_FARMER = 1,
@@ -18,6 +19,8 @@ typedef struct Stats {
     int max_floor;
     int max_damage_dealt;
     int max_damage_taken;
+    long long best_floor_seconds;
+    long long total_seconds;
 } Stats;
 
 typedef struct Player {
@@ -36,10 +39,13 @@ typedef struct Player {
     int y;
     int inventory[INVENTORY_SIZE];
     Stats stats;
+    time_t session_start;
 } Player;
 
 Player* create_player(const char *name, Profession prof);
 void free_player(Player **player_ptr);
+long long get_play_time(const Player *player);
+void print_stats(const Player *player);
 int get_level_exp(const Player *player);
 int add_player_exp(Player *player, int exp);
 const char* get_profession_name(Profession prof);

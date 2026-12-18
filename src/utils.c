@@ -1,8 +1,33 @@
 #include "utils.h"
+#include <limits.h>
+#include <stdlib.h>
+#include <errno.h>
 
 void clear_input_buffer(void) {
     int c;
     while ((c = getchar()) != '\n' && c != EOF) {}
+}
+
+int read_number(int *value) {
+    char line[MAX_LINE_LEN];
+    if (fgets(line, sizeof(line), stdin) == NULL) {
+        return EOF;
+    }
+    if (!strchr(line, '\n') && !feof(stdin)) {
+        clear_input_buffer();
+        return 0;
+    }
+    char *end;
+    errno = 0;
+    long number = strtol(line, &end, 10);
+    if (end == line || errno == ERANGE || number < INT_MIN || number > INT_MAX) {
+        return 0;
+    }
+    if (end[strspn(end, " \t\r\n")] != '\0') {
+        return 0;
+    }
+    *value = (int)number;
+    return 1;
 }
 
 void print_time(int day, int hour) {
@@ -59,12 +84,11 @@ void handle_time_menu(int *day, int *hour) {
         printf("Выберите действие: ");
 
         int choice;
-        int read_result = scanf("%d", &choice);
+        int read_result = read_number(&choice);
         if (read_result == EOF) {
             return;
         }
         if (read_result != 1) {
-            clear_input_buffer();
             printf("\nОшибка: введите число!\n");
             continue;
         }
@@ -84,8 +108,7 @@ void handle_time_menu(int *day, int *hour) {
                 }
                 printf("Сколько часов пропустить (от 1 до %d)? ", max_wait);
                 int h;
-                if (scanf("%d", &h) != 1) {
-                    clear_input_buffer();
+                if (read_number(&h) != 1) {
                     printf("\nОшибка ввода числа!\n");
                     break;
                 }

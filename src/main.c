@@ -554,7 +554,7 @@ void handle_adventure(Player *player, int *current_day, int *current_hour,
     free_map(&adventure.map);
 }
 
-int main(void) {
+int main(int argc, char *argv[]) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
@@ -569,6 +569,12 @@ int main(void) {
 
     if (!load_items(item_names)) {
         printf("Предупреждение: файл items.txt не найден! Загружены базовые названия.\n");
+    }
+
+    if (argc == 2) {
+        load_profile(argv[1], &player, &current_day, &current_hour);
+    } else if (argc > 2) {
+        printf("Использование: %s [файл сохранения]\n", argv[0]);
     }
 
     while (is_running) {

@@ -150,7 +150,7 @@ int load_items(char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
 
     FILE *f = fopen("items.txt", "r");
     if (f == NULL) {
-        f = fopen("src/items.txt", "r");
+        f = fopen("../items.txt", "r");
     }
 
     if (f == NULL) {
@@ -289,8 +289,8 @@ int decompress_rle_line(const char *compressed, char *decompressed, int max_len)
 int unpack_map(const char *in_filename, const char *out_filename, char map[MAX_MAP_ROWS][MAX_MAP_COLS], int *rows, int *cols, char *error_msg, int max_err_len) {
     FILE *in = fopen(in_filename, "r");
     if (in == NULL) {
-        char fallback[64];
-        snprintf(fallback, sizeof(fallback), "src/%s", in_filename);
+        char fallback[MAX_LINE_LEN];
+        snprintf(fallback, sizeof(fallback), "../%s", in_filename);
         in = fopen(fallback, "r");
     }
 
